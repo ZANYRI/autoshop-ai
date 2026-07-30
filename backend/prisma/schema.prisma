@@ -1,0 +1,436 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ChannelType {
+  chat
+  email
+  telegram
+  phone
+}
+
+enum OperatorRole {
+  operator
+  admin
+}
+
+enum SenderType {
+  user
+  operator
+  ai
+}
+
+enum TicketPriority {
+  low
+  medium
+  high
+}
+
+enum TicketStatus {
+  open
+  in_progress
+  closed
+}
+
+model User {
+  id             Int             @id @default(autoincrement())
+  name           String
+  email          String          @unique
+  phone          String?
+  passwordHash   String          @map("password_hash")
+  roleId         Int             @map("role_id")
+  status         String          @default("active")
+  channel        ChannelType     @default(chat)
+  createdAt      DateTime        @default(now()) @map("created_at")
+  role           Role            @relation(fields: [roleId], references: [id])
+  addresses      UserAddress[]
+  orders         Order[]
+  reviews        Review[]
+  supportTickets SupportTicket[]
+  tickets        Ticket[]
+  activity       UserActivity[]
+  cartItems      CartItem[]
+  wishlistItems  WishlistItem[]
+  chatSessions   ChatSession[]
+
+  @@map("users")
+}
+
+model Role {
+  id       Int    @id @default(autoincrement())
+  roleName String @unique @map("role_name")
+  users    User[]
+
+  @@map("roles")
+}
+
+model UserAddress {
+  id         Int     @id @default(autoincrement())
+  userId     Int     @map("user_id")
+  city       String
+  street     String
+  house      String
+  apartment  String?
+  postalCode String  @map("postal_code")
+  isDefault  Boolean @default(false) @map("is_default")
+  user       User    @relation(fields: [userId], references: [id])
+  orders     Order[]
+
+  @@map("user_addresses")
+}
+
+model Manufacturer {
+  id       Int       @id @default(autoincrement())
+  name     String
+  country  String?
+  products Product[]
+
+  @@unique([name])
+  @@map("manufacturers")
+}
+
+model Category {
+  id          Int       @id @default(autoincrement())
+  name        String
+  description String?
+  products    Product[]
+
+  @@unique([name])
+  @@map("categories")
+}
+
+model Product {
+  id             Int                    @id @default(autoincrement())
+  name           String
+  description    String?
+  manufacturerId Int                    @map("manufacturer_id")
+  categoryId     Int                    @map("category_id")
+  articleNumber  String                 @unique @map("article_number")
+  price          Decimal                @db.Decimal(12, 2)
+  stockQuantity  Int                    @default(0) @map("stock_quantity")
+  createdAt      DateTime               @default(now()) @map("created_at")
+  updatedAt      DateTime               @updatedAt @map("updated_at")
+  manufacturer   Manufacturer           @relation(fields: [manufacturerId], references: [id])
+  category       Category               @relation(fields: [categoryId], references: [id])
+  compatibility  ProductCompatibility[]
+  orderItems     OrderItem[]
+  reviews        Review[]
+  supplierItems  SupplierProduct[]
+  aiSummary      ProductAiSummary?
+  cartItems      CartItem[]
+  wishlistItems  WishlistItem[]
+  images         ProductImage[]
+
+  @@map("products")
+}
+
+model CarBrand {
+  id     Int        @id @default(autoincrement())
+  name   String
+  models CarModel[]
+
+  @@unique([name])
+  @@map("car_brands")
+}
+
+model CarModel {
+  id            Int               @id @default(autoincrement())
+  brandId       Int               @map("brand_id")
+  name          String
+  brand         CarBrand          @relation(fields: [brandId], references: [id])
+  modifications CarModification[]
+
+  @@unique([brandId, name])
+  @@map("car_models")
+}
+
+model CarModification {
+  id            Int                    @id @default(autoincrement())
+  modelId       Int                    @map("model_id")
+  yearFrom      Int                    @map("year_from")
+  yearTo        Int?                   @map("year_to")
+  engineType    String?                @map("engine_type")
+  model         CarModel               @relation(fields: [modelId], references: [id])
+  compatibility ProductCompatibility[]
+
+  @@unique([modelId, yearFrom, yearTo, engineType])
+  @@map("car_modifications")
+}
+
+model ProductCompatibility {
+  id             Int             @id @default(autoincrement())
+  productId      Int             @map("product_id")
+  modificationId Int             @map("modification_id")
+  product        Product         @relation(fields: [productId], references: [id])
+  modification   CarModification @relation(fields: [modificationId], references: [id])
+
+  @@unique([productId, modificationId])
+  @@map("product_compatibility")
+}
+
+model Order {
+  id            Int                  @id @default(autoincrement())
+  userId        Int                  @map("user_id")
+  addressId     Int                  @map("address_id")
+  orderDate     DateTime             @default(now()) @map("order_date")
+  status        String               @default("pending")
+  totalAmount   Decimal              @default(0) @map("total_amount") @db.Decimal(14, 2)
+  paymentStatus String               @default("unpaid") @map("payment_status")
+  updatedAt     DateTime             @updatedAt @map("updated_at")
+  user          User                 @relation(fields: [userId], references: [id])
+  address       UserAddress          @relation(fields: [addressId], references: [id])
+  items         OrderItem[]
+  statusHistory OrderStatusHistory[]
+
+  @@map("orders")
+}
+
+model OrderItem {
+  id          Int     @id @default(autoincrement())
+  orderId     Int     @map("order_id")
+  productId   Int     @map("product_id")
+  quantity    Int
+  priceAtTime Decimal @map("price_at_time") @db.Decimal(12, 2)
+  order       Order   @relation(fields: [orderId], references: [id])
+  product     Product @relation(fields: [productId], references: [id])
+
+  @@map("order_items")
+}
+
+model OrderStatusHistory {
+  id        Int      @id @default(autoincrement())
+  orderId   Int      @map("order_id")
+  oldStatus String?  @map("old_status")
+  newStatus String   @map("new_status")
+  changedAt DateTime @default(now()) @map("changed_at")
+  order     Order    @relation(fields: [orderId], references: [id])
+
+  @@map("order_status_history")
+}
+
+model Review {
+  id         Int                 @id @default(autoincrement())
+  productId  Int                 @map("product_id")
+  userId     Int                 @map("user_id")
+  rating     Int
+  comment    String?
+  createdAt  DateTime            @default(now()) @map("created_at")
+  product    Product             @relation(fields: [productId], references: [id])
+  user       User                @relation(fields: [userId], references: [id])
+  aiAnalysis ReviewAiAnalysis?
+  task       ReviewAnalysisTask?
+
+  @@map("reviews")
+}
+
+model ReviewAnalysisTask {
+  id          Int       @id @default(autoincrement())
+  reviewId    Int       @unique @map("review_id")
+  status      String    @default("pending")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  processedAt DateTime? @map("processed_at")
+  review      Review    @relation(fields: [reviewId], references: [id])
+
+  @@map("review_analysis_tasks")
+}
+
+model ReviewAiAnalysis {
+  id             Int      @id @default(autoincrement())
+  reviewId       Int      @unique @map("review_id")
+  sentimentLabel String?  @map("sentiment_label")
+  sentimentScore Decimal? @map("sentiment_score") @db.Decimal(5, 2)
+  keywords       String[] @default([])
+  summary        String?
+  recommendation String?
+  analyzedAt     DateTime @default(now()) @map("analyzed_at")
+  review         Review   @relation(fields: [reviewId], references: [id])
+
+  @@map("review_ai_analysis")
+}
+
+model ProductAiSummary {
+  id               Int      @id @default(autoincrement())
+  productId        Int      @unique @map("product_id")
+  averageSentiment Decimal? @map("average_sentiment") @db.Decimal(5, 2)
+  positiveRatio    Decimal? @map("positive_ratio") @db.Decimal(5, 2)
+  negativeRatio    Decimal? @map("negative_ratio") @db.Decimal(5, 2)
+  aiConclusion     String?  @map("ai_conclusion")
+  lastUpdated      DateTime @updatedAt @map("last_updated")
+  product          Product  @relation(fields: [productId], references: [id])
+
+  @@map("product_ai_summary")
+}
+
+model Supplier {
+  id          Int               @id @default(autoincrement())
+  name        String
+  apiUrl      String?           @map("api_url")
+  contactInfo String?           @map("contact_info")
+  products    SupplierProduct[]
+
+  @@unique([name])
+  @@map("suppliers")
+}
+
+model SupplierProduct {
+  id                Int       @id @default(autoincrement())
+  supplierId        Int       @map("supplier_id")
+  productId         Int       @map("product_id")
+  externalProductId String?   @map("external_product_id")
+  price             Decimal?  @db.Decimal(12, 2)
+  stockQuantity     Int?      @map("stock_quantity")
+  lastSyncDate      DateTime? @map("last_sync_date")
+  supplier          Supplier  @relation(fields: [supplierId], references: [id])
+  product           Product   @relation(fields: [productId], references: [id])
+
+  @@map("supplier_products")
+}
+
+model SupportTicket {
+  id        Int       @id @default(autoincrement())
+  userId    Int       @map("user_id")
+  subject   String
+  message   String
+  status    String    @default("open")
+  createdAt DateTime  @default(now()) @map("created_at")
+  closedAt  DateTime? @map("closed_at")
+  user      User      @relation(fields: [userId], references: [id])
+
+  @@map("support_tickets")
+}
+
+model Ticket {
+  id         Int            @id @default(autoincrement())
+  userId     Int            @map("user_id")
+  operatorId Int?           @map("operator_id")
+  categoryId Int?           @map("category_id")
+  status     TicketStatus   @default(open)
+  priority   TicketPriority @default(medium)
+  channel    ChannelType    @default(chat)
+  createdAt  DateTime       @default(now()) @map("created_at")
+  closedAt   DateTime?      @map("closed_at")
+  user       User           @relation(fields: [userId], references: [id])
+  operator   Operator?      @relation("OperatorTickets", fields: [operatorId], references: [id])
+  messages   Message[]
+
+  @@map("tickets")
+}
+
+model Operator {
+  id           Int          @id @default(autoincrement())
+  name         String
+  email        String       @unique
+  passwordHash String       @map("password_hash")
+  role         OperatorRole @default(operator)
+  isActive     Boolean      @default(true) @map("is_active")
+  createdAt    DateTime     @default(now()) @map("created_at")
+  tickets      Ticket[]     @relation("OperatorTickets")
+
+  @@map("operators")
+}
+
+model Message {
+  id           Int        @id @default(autoincrement())
+  ticketId     Int        @map("ticket_id")
+  senderType   SenderType @map("sender_type")
+  content      String
+  isAuto       Boolean    @default(false) @map("is_auto")
+  aiResponse   String?    @map("ai_response")
+  aiConfidence Decimal?   @map("ai_confidence") @db.Decimal(4, 2)
+  createdAt    DateTime   @default(now()) @map("created_at")
+  ticket       Ticket     @relation(fields: [ticketId], references: [id])
+
+  @@map("messages")
+}
+
+model UserActivity {
+  id         Int      @id @default(autoincrement())
+  userId     Int      @map("user_id")
+  actionType String   @map("action_type")
+  entityType String?  @map("entity_type")
+  entityId   Int?     @map("entity_id")
+  actionData Json?    @map("action_data")
+  createdAt  DateTime @default(now()) @map("created_at")
+  user       User     @relation(fields: [userId], references: [id])
+
+  @@map("user_activity")
+}
+
+model CartItem {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  productId Int      @map("product_id")
+  quantity  Int      @default(1)
+  addedAt   DateTime @default(now()) @map("added_at")
+  user      User     @relation(fields: [userId], references: [id])
+  product   Product  @relation(fields: [productId], references: [id])
+
+  @@unique([userId, productId])
+  @@map("cart_items")
+}
+
+model WishlistItem {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  productId Int      @map("product_id")
+  addedAt   DateTime @default(now()) @map("added_at")
+  user      User     @relation(fields: [userId], references: [id])
+  product   Product  @relation(fields: [productId], references: [id])
+
+  @@unique([userId, productId])
+  @@map("wishlist_items")
+}
+
+model AiConfig {
+  id        Int      @id @default(autoincrement())
+  provider  String
+  model     String
+  apiKey    String?  @map("api_key")
+  apiUrl    String?  @map("api_url")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedBy Int      @map("updated_by")
+
+  @@map("ai_config")
+}
+
+model ProductImage {
+  id        Int     @id @default(autoincrement())
+  productId Int     @map("product_id")
+  url       String
+  sortOrder Int     @default(0) @map("sort_order")
+  isPrimary Boolean @default(false) @map("is_primary")
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("product_images")
+}
+
+model ChatSession {
+  id        Int           @id @default(autoincrement())
+  userId    Int           @map("user_id")
+  title     String?
+  createdAt DateTime      @default(now()) @map("created_at")
+  updatedAt DateTime      @updatedAt @map("updated_at")
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages  ChatMessage[]
+
+  @@map("chat_sessions")
+}
+
+model ChatMessage {
+  id        Int          @id @default(autoincrement())
+  sessionId Int          @map("session_id")
+  role      String
+  content   String
+  sources   Json?
+  createdAt DateTime     @default(now()) @map("created_at")
+  session   ChatSession  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@map("chat_messages")
+}
